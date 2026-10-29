@@ -1,0 +1,6 @@
+USE tourism_crm;
+START TRANSACTION;
+UPDATE Payment
+SET amount = 40000.00
+WHERE reference = 'DEMO-TXN-003';
+ROLLBACK;

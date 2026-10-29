@@ -1,0 +1,35 @@
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Database exports, backups, and local data directories
+*.dump
+*.bak
+*.sql.gz
+mysql-data/
+data/
+
+# Logs and temporary files
+*.log
+*.tmp
+tmp/
+temp/
+
+# Editors and operating systems
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Language/tool environments not required by this SQL repository
+.venv/
+venv/
+__pycache__/
+node_modules/
+
+# Microsoft Office temporary files
+~$*
