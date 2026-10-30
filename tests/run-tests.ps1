@@ -105,6 +105,10 @@ try {
         [pscustomobject]@{
             Path = 'tests/negative_app_user_mapping.sql'
             Expected = 'chk_app_user_agent_mapping'
+        },
+        [pscustomobject]@{
+            Path = 'tests/negative_booking_total_below_paid.sql'
+            Expected = 'Booking update rejected: total cannot be below recorded payments.'
         }
     )
 

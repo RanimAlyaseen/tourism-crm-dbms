@@ -27,6 +27,7 @@ sql/06_examples.sql
 sql/install.sql
 tests/negative_currency.sql
 tests/negative_app_user_mapping.sql
+tests/negative_booking_total_below_paid.sql
 tests/negative_duplicate_reference.sql
 tests/negative_foreign_key.sql
 tests/negative_negative_amount.sql
@@ -39,6 +40,7 @@ tests/negative_zero_amount.sql
 tests/post_negative_state_checks.sql
 tests/positive_checks.sql
 tests/run-concurrency-test.ps1
+tests/run-stale-snapshot-test.ps1
 tests/run-tests.ps1
 ```
 

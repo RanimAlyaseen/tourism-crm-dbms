@@ -31,3 +31,15 @@ SELECT
   ) AS result
 FROM Payment
 WHERE reference = 'DEMO-TXN-003';
+
+SELECT
+  'booking total rejection left financial state unchanged' AS test_name,
+  IF(
+    total_price_try = 15900.00
+    AND paid_amount_try = 15900.00
+    AND payment_status = 'Paid',
+    'PASS',
+    'FAIL'
+  ) AS result
+FROM Booking
+WHERE booking_id = 1;

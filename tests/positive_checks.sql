@@ -24,7 +24,15 @@ SELECT
   'five payment triggers' AS test_name,
   IF(COUNT(*) = 5, 'PASS', CONCAT('FAIL: ', COUNT(*))) AS result
 FROM information_schema.triggers
-WHERE trigger_schema = 'tourism_crm';
+WHERE trigger_schema = 'tourism_crm'
+  AND event_object_table = 'Payment';
+
+SELECT
+  'one booking total trigger' AS test_name,
+  IF(COUNT(*) = 1, 'PASS', CONCAT('FAIL: ', COUNT(*))) AS result
+FROM information_schema.triggers
+WHERE trigger_schema = 'tourism_crm'
+  AND event_object_table = 'Booking';
 
 SELECT
   'no demo credentials' AS test_name,
@@ -56,6 +64,17 @@ SELECT
   'monthly view exposes month' AS test_name,
   IF(COUNT(*) = 1 AND MIN(revenue_month) = '2025-02-01', 'PASS', 'FAIL') AS result
 FROM v_monthly_revenue;
+
+SELECT
+  'paid accumulator matches payment rows' AS test_name,
+  IF(COUNT(*) = 0, 'PASS', 'FAIL') AS result
+FROM Booking AS b
+LEFT JOIN (
+  SELECT booking_id, SUM(amount) AS payment_total
+  FROM Payment
+  GROUP BY booking_id
+) AS p ON p.booking_id = b.booking_id
+WHERE b.paid_amount_try <> COALESCE(p.payment_total, 0);
 
 START TRANSACTION;
 
@@ -152,3 +171,52 @@ SELECT
   ) AS result
 FROM Booking
 WHERE booking_id = 6;
+
+START TRANSACTION;
+
+UPDATE Booking
+SET total_price_try = 20000.00
+WHERE booking_id = 1;
+
+SELECT
+  'raising paid booking total recalculates status' AS test_name,
+  IF(
+    paid_amount_try = 15900.00
+    AND fn_remaining_balance(1) = 4100.00
+    AND payment_status = 'Partially Paid',
+    'PASS',
+    'FAIL'
+  ) AS result
+FROM Booking
+WHERE booking_id = 1;
+
+ROLLBACK;
+
+START TRANSACTION;
+
+UPDATE Booking
+SET total_price_try = 10000.00
+WHERE booking_id = 4;
+
+SELECT
+  'unpaid booking total remains editable' AS test_name,
+  IF(
+    paid_amount_try = 0.00
+    AND fn_remaining_balance(4) = 10000.00
+    AND payment_status = 'Unpaid',
+    'PASS',
+    'FAIL'
+  ) AS result
+FROM Booking
+WHERE booking_id = 4;
+
+ROLLBACK;
+
+SELECT
+  'booking total tests rolled back' AS test_name,
+  IF(
+    (SELECT total_price_try FROM Booking WHERE booking_id = 1) = 15900.00
+    AND (SELECT total_price_try FROM Booking WHERE booking_id = 4) = 19400.00,
+    'PASS',
+    'FAIL'
+  ) AS result;

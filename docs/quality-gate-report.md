@@ -42,13 +42,29 @@ payment commits; the competing payment waits and is then rejected using the
 newly committed balance. The first draft of this test used a collation-sensitive
 `CONCAT` assertion; that harness-only issue was corrected before the final pass.
 
+### Booking totals could be reduced below recorded payments
+
+The final patch reproduced a direct reduction that left booking 1 with a
+negative remaining balance. A booking-level trigger now rejects totals below
+the authoritative paid amount and recalculates payment status after valid total
+changes. A regression test verifies both the error message and unchanged state.
+
+### A stale payment snapshot could bypass overpayment validation
+
+The prior locking read serialized on `Booking`, but its separate nonlocking
+payment aggregate could still read an older `REPEATABLE READ` snapshot. The
+final patch replaces that validation input with `Booking.paid_amount_try`, which
+payment triggers maintain while holding the same booking-row lock. The original
+race and a deliberately stale-snapshot scenario now both pass.
+
 ## Final result
 
 - Clean installation: PASS
-- Positive and rollback checks: PASS
-- Eleven intended-error negative checks: PASS
+- Positive and rollback checks: 21 PASS
+- Twelve intended-error negative checks: PASS
 - Post-negative state verification: PASS
 - Controlled insert/insert concurrency test: PASS
+- Controlled stale-snapshot concurrency test: PASS
 - Documentation-link validation: PASS
 - Publication security scan: PASS
 

@@ -24,23 +24,13 @@ SELECT
   b.agent_id,
   a.full_name AS agent_name,
   b.total_price_try,
-  COALESCE(SUM(p.amount), 0) AS paid_amount_try,
-  b.total_price_try - COALESCE(SUM(p.amount), 0) AS remaining_amount_try,
+  b.paid_amount_try,
+  b.total_price_try - b.paid_amount_try AS remaining_amount_try,
   b.status AS booking_status,
   b.payment_status
 FROM Booking AS b
 JOIN Customer AS c ON c.customer_id = b.customer_id
-JOIN Agent AS a ON a.agent_id = b.agent_id
-LEFT JOIN Payment AS p ON p.booking_id = b.booking_id
-GROUP BY
-  b.booking_id,
-  b.customer_id,
-  c.full_name,
-  b.agent_id,
-  a.full_name,
-  b.total_price_try,
-  b.status,
-  b.payment_status;
+JOIN Agent AS a ON a.agent_id = b.agent_id;
 
 -- Revenue is cash collected, grouped by payment month. The original project
 -- grouped booking value but omitted the month from its SELECT list.

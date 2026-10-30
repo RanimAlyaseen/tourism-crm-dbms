@@ -21,16 +21,11 @@ BEGIN
       SET MESSAGE_TEXT = 'Payment rejected: booking totals are denominated in TRY.';
   END IF;
 
-  SELECT total_price_try
-    INTO v_booking_total
+  SELECT total_price_try, paid_amount_try
+    INTO v_booking_total, v_current_paid
     FROM Booking
    WHERE booking_id = NEW.booking_id
    FOR UPDATE;
-
-  SELECT COALESCE(SUM(amount), 0)
-    INTO v_current_paid
-    FROM Payment
-   WHERE booking_id = NEW.booking_id;
 
   IF NEW.amount > v_booking_total - v_current_paid THEN
     SIGNAL SQLSTATE '45000'
@@ -45,6 +40,7 @@ BEFORE UPDATE ON Payment
 FOR EACH ROW
 BEGIN
   DECLARE v_booking_total DECIMAL(12,2);
+  DECLARE v_current_paid DECIMAL(12,2);
   DECLARE v_other_payments DECIMAL(12,2);
 
   IF NEW.booking_id <> OLD.booking_id THEN
@@ -62,17 +58,13 @@ BEGIN
       SET MESSAGE_TEXT = 'Payment rejected: booking totals are denominated in TRY.';
   END IF;
 
-  SELECT total_price_try
-    INTO v_booking_total
+  SELECT total_price_try, paid_amount_try
+    INTO v_booking_total, v_current_paid
     FROM Booking
    WHERE booking_id = NEW.booking_id
    FOR UPDATE;
 
-  SELECT COALESCE(SUM(amount), 0)
-    INTO v_other_payments
-    FROM Payment
-   WHERE booking_id = NEW.booking_id
-     AND payment_id <> OLD.payment_id;
+  SET v_other_payments = v_current_paid - OLD.amount;
 
   IF NEW.amount > v_booking_total - v_other_payments THEN
     SIGNAL SQLSTATE '45000'
@@ -87,10 +79,10 @@ FOR EACH ROW
 BEGIN
   UPDATE Booking
      SET payment_status = CASE
-       WHEN fn_total_paid(NEW.booking_id) = 0 THEN 'Unpaid'
-       WHEN fn_remaining_balance(NEW.booking_id) = 0 THEN 'Paid'
+       WHEN paid_amount_try + NEW.amount = total_price_try THEN 'Paid'
        ELSE 'Partially Paid'
-     END
+     END,
+         paid_amount_try = paid_amount_try + NEW.amount
    WHERE booking_id = NEW.booking_id;
 END$$
 
@@ -100,10 +92,11 @@ FOR EACH ROW
 BEGIN
   UPDATE Booking
      SET payment_status = CASE
-       WHEN fn_total_paid(NEW.booking_id) = 0 THEN 'Unpaid'
-       WHEN fn_remaining_balance(NEW.booking_id) = 0 THEN 'Paid'
+       WHEN paid_amount_try + NEW.amount - OLD.amount = 0 THEN 'Unpaid'
+       WHEN paid_amount_try + NEW.amount - OLD.amount = total_price_try THEN 'Paid'
        ELSE 'Partially Paid'
-     END
+     END,
+         paid_amount_try = paid_amount_try + NEW.amount - OLD.amount
    WHERE booking_id = NEW.booking_id;
 END$$
 
@@ -113,11 +106,33 @@ FOR EACH ROW
 BEGIN
   UPDATE Booking
      SET payment_status = CASE
-       WHEN fn_total_paid(OLD.booking_id) = 0 THEN 'Unpaid'
-       WHEN fn_remaining_balance(OLD.booking_id) = 0 THEN 'Paid'
+       WHEN paid_amount_try - OLD.amount = 0 THEN 'Unpaid'
+       WHEN paid_amount_try - OLD.amount = total_price_try THEN 'Paid'
        ELSE 'Partially Paid'
-     END
+     END,
+         paid_amount_try = paid_amount_try - OLD.amount
    WHERE booking_id = OLD.booking_id;
+END$$
+
+-- Prevent a direct booking-total change from creating a balance below zero.
+-- The paid accumulator is maintained under the same booking-row lock used by
+-- Payment validation, so this check uses the latest committed financial state.
+CREATE TRIGGER trg_validate_booking_total_update
+BEFORE UPDATE ON Booking
+FOR EACH ROW
+BEGIN
+  IF NEW.total_price_try <> OLD.total_price_try THEN
+    IF NEW.total_price_try < OLD.paid_amount_try THEN
+      SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'Booking update rejected: total cannot be below recorded payments.';
+    END IF;
+
+    SET NEW.payment_status = CASE
+      WHEN OLD.paid_amount_try = 0 THEN 'Unpaid'
+      WHEN OLD.paid_amount_try = NEW.total_price_try THEN 'Paid'
+      ELSE 'Partially Paid'
+    END;
+  END IF;
 END$$
 
 DELIMITER ;

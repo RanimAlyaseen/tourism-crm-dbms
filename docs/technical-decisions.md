@@ -40,6 +40,22 @@ requires recalculating two bookings atomically. The portfolio edition treats it
 as immutable. An incorrect payment should be reversed under a future approved
 accounting policy rather than silently reassigned.
 
+## Authoritative paid-total accumulator
+
+The initial portfolio triggers locked the `Booking` row but calculated prior
+payments with a nonlocking `SUM(Payment.amount)`. Under InnoDB `REPEATABLE READ`,
+that aggregate could use a snapshot created before a competing payment
+committed. Testing also confirmed that adding `FOR UPDATE` to the aggregate is
+not a valid trigger fix: MySQL raises error 1442 because the invoking statement
+is already using `Payment`.
+
+`Booking.paid_amount_try` is therefore the authoritative current balance input.
+Every payment insert, update, or delete locks the booking row, validates against
+its current values, and changes the accumulator in the same transaction. The
+single booking-row lock serializes competing payments without relying on a
+snapshot read of `Payment`. A booking update cannot reduce `total_price_try`
+below this accumulator; valid total changes recalculate `payment_status`.
+
 ## AppUser is not production authentication
 
 The table is retained to preserve the original nine-entity design, but it is not

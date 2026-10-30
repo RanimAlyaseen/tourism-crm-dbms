@@ -75,6 +75,7 @@ CREATE TABLE Booking (
   children_count SMALLINT UNSIGNED NOT NULL DEFAULT 0,
   discount_amount_try DECIMAL(12,2) NOT NULL DEFAULT 0,
   total_price_try DECIMAL(12,2) NOT NULL,
+  paid_amount_try DECIMAL(12,2) NOT NULL DEFAULT 0,
   status VARCHAR(30) NOT NULL DEFAULT 'Pending',
   payment_status VARCHAR(30) NOT NULL DEFAULT 'Unpaid',
   notes TEXT NULL,
@@ -83,6 +84,8 @@ CREATE TABLE Booking (
   CONSTRAINT chk_booking_adults CHECK (adults_count > 0),
   CONSTRAINT chk_booking_discount CHECK (discount_amount_try >= 0),
   CONSTRAINT chk_booking_total CHECK (total_price_try >= 0),
+  CONSTRAINT chk_booking_paid_amount
+    CHECK (paid_amount_try >= 0 AND paid_amount_try <= total_price_try),
   CONSTRAINT chk_booking_status
     CHECK (status IN ('Pending', 'Confirmed', 'Cancelled', 'Completed')),
   CONSTRAINT chk_booking_payment_status

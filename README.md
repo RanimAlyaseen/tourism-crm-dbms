@@ -75,6 +75,7 @@ erDiagram
         int package_id FK
         int rate_id FK
         decimal total_price_try
+        decimal paid_amount_try
         varchar status
         varchar payment_status
     }
@@ -114,7 +115,7 @@ See [the ERD documentation](docs/er-diagram.md) and
 | Tables | `Customer`, `Agent`, `Package`, `ExchangeRate`, `Lead`, `Booking`, `Payment`, `Review`, `AppUser` |
 | Views | `v_agent_performance`, `v_booking_balance`, `v_monthly_revenue` |
 | Functions | `fn_total_paid`, `fn_remaining_balance` |
-| Triggers | Insert/update payment validation and insert/update/delete payment-status synchronization |
+| Triggers | Five payment validation/synchronization triggers and one booking-total guard |
 | Stored procedures | None |
 
 ### Payment integrity
@@ -140,6 +141,12 @@ The payment triggers:
 6. Lock the booking row during validation to serialize concurrent payments for
    the same booking.
 
+`Booking.paid_amount_try` is the locked, authoritative paid-total accumulator.
+Payment triggers update it atomically with each payment change, avoiding stale
+consistent reads under InnoDB `REPEATABLE READ`. A booking-total trigger rejects
+reductions below the recorded paid amount and recalculates payment status after
+valid total changes.
+
 ## Repository structure
 
 ```text
@@ -158,6 +165,7 @@ tourism-crm-dbms/
 │   └── 06_examples.sql
 ├── tests/
 │   ├── run-concurrency-test.ps1
+│   ├── run-stale-snapshot-test.ps1
 │   ├── run-tests.ps1
 │   ├── positive_checks.sql
 │   ├── post_negative_state_checks.sql
@@ -192,17 +200,31 @@ constraints.
 > Review the script and use an isolated local instance before running it. It does
 > not address any other database.
 
-From the repository root:
-
-```bash
-mysql -u root -p < sql/install.sql
-```
-
-With a MySQL login path:
+Configure a password-protected local connection once:
 
 ```bash
 mysql_config_editor set --login-path=tourism_crm_local --host=127.0.0.1 --user=root --password
+```
+
+Then run the installer from the repository root using the command for your
+shell.
+
+Windows PowerShell:
+
+```powershell
 mysql --login-path=tourism_crm_local --execute="source sql/install.sql"
+```
+
+Windows Command Prompt:
+
+```bat
+mysql --login-path=tourism_crm_local < sql\install.sql
+```
+
+Linux, macOS, or another Unix-like shell:
+
+```sh
+mysql --login-path=tourism_crm_local < sql/install.sql
 ```
 
 The entry point runs the scripts in dependency order: database, tables,
@@ -249,10 +271,14 @@ MySQL login path for a password-protected local server.
 
 The runner verifies:
 
-- Nine base tables, three views, two functions, and five triggers.
+- Nine base tables, three views, two functions, five payment triggers, and one
+  booking-total trigger.
 - Clean synthetic seed loading.
+- Absence of seeded credentials.
 - Correct balance functions and reporting views.
+- Consistency between payment rows and the booking paid-total accumulator.
 - Payment-status recalculation after insert, update, and delete.
+- Rejection of booking-total reductions below recorded payments.
 - Transaction rollback and post-failure state consistency.
 - Rejection of insert and update overpayments.
 - Rejection of zero and negative payment amounts.
@@ -275,7 +301,14 @@ The concurrency runner performs a clean reset, holds one uncommitted payment in
 Session A, starts a competing payment in Session B, verifies that Session B
 waits for the booking-row lock and is then rejected, validates the final
 balance, and restores the clean synthetic seed state.
-- Absence of seeded credentials.
+
+The stale-snapshot scenario establishes a `REPEATABLE READ` snapshot in Session
+B before Session A commits, then verifies that Session B still validates against
+the current locked booking balance:
+
+```powershell
+./tests/run-stale-snapshot-test.ps1 -LoginPath tourism_crm_local
+```
 
 See [verification results](docs/verification-results.md) for the observed MySQL
 8.0.44 results and [original baseline](docs/original-baseline.md) for the
@@ -320,6 +353,7 @@ Major portfolio changes include:
 - Review/customer consistency enforcement.
 - Separate booking lifecycle and payment states.
 - Payment validation and synchronization for insert, update, and delete.
+- Atomic paid-total tracking and guarded booking-total updates.
 - A corrected monthly cash-revenue view with an explicit month.
 - Removal of redundant view definitions and seeded credential material.
 - Ordered installation, reproducible smoke tests, and verified examples.

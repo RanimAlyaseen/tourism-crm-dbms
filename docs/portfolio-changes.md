@@ -24,7 +24,8 @@
 | Payment states | Separated booking lifecycle from derived payment status |
 | Payment updates | Added overpayment validation for updates and made `booking_id` immutable |
 | Payment deletion | Added payment-status recalculation after deletion |
-| Concurrency | Locks the booking row while validating a payment |
+| Concurrency | Uses the locked booking row and its paid accumulator, avoiding stale payment aggregates |
+| Booking totals | Rejects total reductions below recorded payments and recalculates payment status after valid changes |
 | Currency | Enforces TRY because the booking total is explicitly TRY-denominated |
 | Monthly reporting | Reports payment-derived cash revenue and includes the month in output |
 | Agent reporting | Distinguishes total bookings from non-cancelled booking value |
@@ -32,7 +33,7 @@
 | Seed data | Replaced realistic personal-looking rows with explicit synthetic fixtures |
 | Credentials | Removed all seeded `AppUser` credentials and SQL-side SHA-256 calls |
 | ERD | Replaced the unrelated bookstore diagram with a schema-derived Mermaid ERD |
-| Testing | Added positive checks, intended-error assertions, rollback-state verification, and a controlled two-session concurrency runner |
+| Testing | Added intended-error assertions, rollback checks, booking-total regression coverage, and two controlled concurrency scenarios |
 
 ## Intentionally not added
 

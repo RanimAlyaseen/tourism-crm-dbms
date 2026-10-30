@@ -76,6 +76,7 @@ erDiagram
         SMALLINT children_count
         DECIMAL discount_amount_try
         DECIMAL total_price_try
+        DECIMAL paid_amount_try
         VARCHAR status
         VARCHAR payment_status
         TEXT notes
