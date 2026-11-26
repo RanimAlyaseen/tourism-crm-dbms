@@ -381,5 +381,4 @@ No stored procedure was inherited or added. Full change details are in
   project owner’s direction, with the original functionality and later
   corrections documented separately.
 
-No open-source license has been selected. Publication or reuse terms require the
-owner’s explicit decision.
+This project is licensed under the [MIT License](LICENSE).
